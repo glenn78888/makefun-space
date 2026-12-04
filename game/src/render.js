@@ -1,0 +1,596 @@
+import { PALETTE, PHYSICS } from './config.js';
+import { getShipScanRange } from './ship.js';
+
+export function createCamera() {
+  return {
+    x: 0,
+    y: 0,
+    zoom: 1,
+  };
+}
+
+export function updateCamera(camera, ship, dt, instant = false) {
+  const leadX = ship.x + ship.vx * 0.24;
+  const leadY = ship.y + ship.vy * 0.24;
+  if (instant) {
+    camera.x = leadX;
+    camera.y = leadY;
+    return;
+  }
+  const factor = 1 - Math.exp(-5.2 * dt);
+  camera.x += (leadX - camera.x) * factor;
+  camera.y += (leadY - camera.y) * factor;
+}
+
+export function worldToScreen(wx, wy, camera, width, height) {
+  return {
+    x: (wx - camera.x) * camera.zoom + width * 0.5,
+    y: (wy - camera.y) * camera.zoom + height * 0.5,
+  };
+}
+
+export function renderSpaceScene(ctx, state, width, height) {
+  const { sector, ship, scanner, camera, sprites, universe } = state;
+  const t = universe.elapsedTime;
+
+  ctx.fillStyle = PALETTE.voidDeep;
+  ctx.fillRect(0, 0, width, height);
+
+  drawBackdropNebulae(ctx, sector, camera, width, height, sprites);
+  drawStarfield(ctx, sector, camera, width, height, t);
+  drawChartGrid(ctx, sector, camera, width, height);
+
+  ctx.save();
+  ctx.translate(width * 0.5, height * 0.5);
+  ctx.scale(camera.zoom, camera.zoom);
+  ctx.translate(-camera.x, -camera.y);
+
+  drawOrbitTracks(ctx, sector);
+  drawAsteroidBelt(ctx, sector, sprites);
+  drawCentralStar(ctx, sector.star, t, sprites);
+  drawCelestialBodies(ctx, sector, ship, scanner, t, sprites);
+  drawScannerWave(ctx, ship, scanner);
+  drawShipTrailAndVector(ctx, ship);
+  drawPlayerShip(ctx, ship, sprites, t);
+
+  ctx.restore();
+
+  drawOffscreenWaypoints(ctx, sector, ship, camera, width, height);
+}
+
+function drawBackdropNebulae(ctx, sector, camera, width, height, sprites) {
+  const bgSprite = sprites?.get?.('nebula_backdrop');
+  if (bgSprite && bgSprite.complete && bgSprite.naturalWidth > 0) {
+    ctx.save();
+    ctx.globalAlpha = 0.28;
+    const ox = -((camera.x * 0.08) % width);
+    const oy = -((camera.y * 0.08) % height);
+    ctx.drawImage(bgSprite, ox * 0.25, oy * 0.25, width, height);
+    ctx.restore();
+  }
+
+  for (const cloud of sector.nebulae) {
+    const sx = (cloud.x - camera.x * 0.35) * camera.zoom + width * 0.5;
+    const sy = (cloud.y - camera.y * 0.35) * camera.zoom + height * 0.5;
+    const r = cloud.radius * camera.zoom;
+    if (sx + r < -40 || sx - r > width + 40 || sy + r < -40 || sy - r > height + 40) continue;
+
+    ctx.save();
+    ctx.globalAlpha = cloud.alpha;
+    ctx.fillStyle = cloud.color;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawStarfield(ctx, sector, camera, width, height, t) {
+  for (let i = 0; i < sector.stars.length; i += 1) {
+    const s = sector.stars[i];
+    const sx = (s.x - camera.x * s.parallax) + width * 0.5;
+    const sy = (s.y - camera.y * s.parallax) + height * 0.5;
+    if (sx < -4 || sx > width + 4 || sy < -4 || sy > height + 4) continue;
+    const twinkle = 0.78 + 0.22 * Math.sin(t * 2.1 + i * 1.7);
+    ctx.globalAlpha = s.alpha * twinkle;
+    ctx.fillStyle = s.tint;
+    ctx.fillRect(Math.round(sx), Math.round(sy), Math.ceil(s.size), Math.ceil(s.size));
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawChartGrid(ctx, sector, camera, width, height) {
+  const spacing = 220 * camera.zoom;
+  const startX = ((-camera.x * camera.zoom + width * 0.5) % spacing + spacing) % spacing;
+  const startY = ((-camera.y * camera.zoom + height * 0.5) % spacing + spacing) % spacing;
+
+  ctx.save();
+  ctx.strokeStyle = PALETTE.gridLine;
+  ctx.lineWidth = 1;
+  ctx.globalAlpha = 0.42;
+  ctx.beginPath();
+  for (let x = startX; x < width; x += spacing) {
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+  }
+  for (let y = startY; y < height; y += spacing) {
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
+  }
+  ctx.stroke();
+
+  const origin = worldToScreen(0, 0, camera, width, height);
+  ctx.strokeStyle = PALETTE.gridMajor;
+  ctx.setLineDash([6, 10]);
+  for (const ring of [450, 950, 1450, sector.worldRadius]) {
+    ctx.beginPath();
+    ctx.arc(origin.x, origin.y, ring * camera.zoom, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawOrbitTracks(ctx, sector) {
+  ctx.save();
+  for (const body of sector.bodies) {
+    ctx.strokeStyle = body.kind === 'gate'
+      ? 'rgba(44, 230, 200, 0.25)'
+      : body.kind === 'vault'
+        ? 'rgba(255, 209, 102, 0.32)'
+        : 'rgba(130, 165, 220, 0.16)';
+    ctx.lineWidth = body.kind === 'vault' ? 2 : 1.25;
+    ctx.beginPath();
+    ctx.arc(0, 0, body.orbitRadius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawAsteroidBelt(ctx, sector) {
+  ctx.save();
+  ctx.fillStyle = '#5d6b85';
+  ctx.strokeStyle = '#97a7c6';
+  ctx.lineWidth = 1;
+  for (const rock of sector.asteroidBelt) {
+    ctx.save();
+    ctx.translate(rock.x, rock.y);
+    ctx.rotate(rock.rot);
+    ctx.beginPath();
+    ctx.moveTo(-rock.size, -rock.size * 0.4);
+    ctx.lineTo(0, -rock.size);
+    ctx.lineTo(rock.size, -rock.size * 0.2);
+    ctx.lineTo(rock.size * 0.6, rock.size * 0.8);
+    ctx.lineTo(-rock.size * 0.7, rock.size * 0.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawCentralStar(ctx, star, t, sprites) {
+  ctx.save();
+  ctx.translate(star.x, star.y);
+
+  const pulse = 1 + Math.sin(t * 2.4) * 0.04;
+  ctx.strokeStyle = star.corona;
+  ctx.globalAlpha = 0.24;
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.arc(0, 0, star.radius * 1.48 * pulse, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.globalAlpha = 0.45;
+  ctx.fillStyle = star.corona;
+  ctx.beginPath();
+  ctx.arc(0, 0, star.radius * 1.22 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  const sprite = sprites?.get?.('star_core');
+  if (sprite && sprite.complete && sprite.naturalWidth > 0) {
+    const size = star.radius * 2.5;
+    ctx.drawImage(sprite, -size * 0.5, -size * 0.5, size, size);
+  } else {
+    ctx.fillStyle = star.color;
+    ctx.beginPath();
+    ctx.arc(0, 0, star.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#fff5d6';
+    ctx.beginPath();
+    ctx.arc(-star.radius * 0.18, -star.radius * 0.18, star.radius * 0.46, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = PALETTE.ivory;
+  ctx.font = 'bold 13px Menlo, Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(star.name.toUpperCase(), 0, star.radius + 24);
+  ctx.restore();
+}
+
+function drawCelestialBodies(ctx, sector, ship, scanner, t, sprites) {
+  for (const body of sector.bodies) {
+    ctx.save();
+    ctx.translate(body.x, body.y);
+
+    if (body.kind === 'planet') {
+      ctx.strokeStyle = 'rgba(143, 227, 255, 0.14)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, body.radius + 54, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    if (body.ringed) {
+      ctx.save();
+      ctx.rotate(-0.38);
+      ctx.strokeStyle = body.accent;
+      ctx.lineWidth = 6;
+      ctx.globalAlpha = 0.72;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, body.radius * 1.75, body.radius * 0.48, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const sprite = sprites?.get?.(body.spriteKey);
+    if (sprite && sprite.complete && sprite.naturalWidth > 0) {
+      const drawSize = body.radius * (body.kind === 'planet' ? 2.25 : 2.5);
+      ctx.drawImage(sprite, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+    } else {
+      drawFallbackBody(ctx, body, t);
+    }
+
+    if (body.moons) {
+      for (const moon of body.moons) {
+        const mx = Math.cos(moon.angle) * moon.orbit;
+        const my = Math.sin(moon.angle) * moon.orbit;
+        ctx.fillStyle = moon.color;
+        ctx.beginPath();
+        ctx.arc(mx, my, moon.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.voidDeep;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+
+    if (scanner.targetBodyId === body.id && !body.scanned) {
+      const prog = body.scanProgress || 0;
+      ctx.strokeStyle = PALETTE.teal;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, body.radius + 16, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * prog);
+      ctx.stroke();
+    }
+
+    if (ship.orbitingBodyId === body.id) {
+      ctx.strokeStyle = PALETTE.ochreBright;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, body.radius + 22, t * 0.8, t * 0.8 + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    drawBodyLabel(ctx, body);
+    ctx.restore();
+  }
+}
+
+function drawFallbackBody(ctx, body, t) {
+  if (body.kind === 'station') {
+    ctx.strokeStyle = PALETTE.ochre;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(-22, -22, 44, 44);
+    ctx.fillStyle = PALETTE.ivory;
+    ctx.beginPath();
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
+  if (body.kind === 'gate') {
+    ctx.rotate(t * (body.unlocked ? 1.1 : 0.2));
+    ctx.strokeStyle = body.unlocked ? PALETTE.teal : PALETTE.slate;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, body.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = body.unlocked ? PALETTE.ochreBright : '#465878';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, body.radius * 0.65, 0, Math.PI * 2);
+    ctx.stroke();
+    return;
+  }
+
+  if (body.kind === 'beacon' || body.kind === 'vault') {
+    ctx.rotate(Math.PI * 0.25);
+    ctx.fillStyle = body.color;
+    ctx.strokeStyle = body.accent;
+    ctx.lineWidth = 3;
+    const s = body.radius * 0.82;
+    ctx.fillRect(-s, -s, s * 2, s * 2);
+    ctx.strokeRect(-s, -s, s * 2, s * 2);
+    return;
+  }
+
+  if (body.kind === 'derelict') {
+    ctx.rotate(0.42);
+    ctx.fillStyle = body.color;
+    ctx.strokeStyle = body.accent;
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(-24, -10, 48, 20);
+    ctx.strokeRect(-24, -10, 48, 20);
+    ctx.fillRect(-8, -18, 16, 36);
+    return;
+  }
+
+  if (body.kind === 'comet') {
+    ctx.save();
+    ctx.fillStyle = 'rgba(94, 242, 230, 0.24)';
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.lineTo(86, -4);
+    ctx.lineTo(86, 12);
+    ctx.lineTo(0, 14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.fillStyle = body.color;
+  ctx.beginPath();
+  ctx.arc(0, 0, body.radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = body.accent;
+  ctx.beginPath();
+  ctx.arc(-body.radius * 0.28, -body.radius * 0.22, body.radius * 0.34, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = PALETTE.voidDeep;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, body.radius, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+function drawBodyLabel(ctx, body) {
+  const statusTag = body.kind === 'station'
+    ? 'HOME DOCK'
+    : body.kind === 'gate'
+      ? (body.unlocked ? 'GATE OPEN [E]' : 'LOCKED GATE')
+      : body.sampled
+        ? 'SAMPLED'
+        : body.scanned
+          ? 'SCANNED • [E] LAND'
+          : 'UNSCANNED';
+
+  const tagColor = body.kind === 'station'
+    ? PALETTE.ochreBright
+    : body.kind === 'gate'
+      ? (body.unlocked ? PALETTE.teal : PALETTE.vermilion)
+      : body.sampled
+        ? PALETTE.lime
+        : body.scanned
+          ? PALETTE.teal
+          : PALETTE.ochre;
+
+  const yOffset = body.radius + 22;
+  ctx.font = 'bold 13px Menlo, Consolas, monospace';
+  ctx.textAlign = 'center';
+  const nameWidth = Math.max(ctx.measureText(body.name).width, ctx.measureText(statusTag).width) + 18;
+
+  ctx.fillStyle = 'rgba(8, 13, 26, 0.82)';
+  ctx.fillRect(-nameWidth * 0.5, yOffset - 13, nameWidth, 32);
+  ctx.strokeStyle = tagColor;
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(-nameWidth * 0.5, yOffset - 13, nameWidth, 32);
+
+  ctx.fillStyle = PALETTE.ivory;
+  ctx.fillText(body.name, 0, yOffset);
+  ctx.font = 'bold 10px Menlo, Consolas, monospace';
+  ctx.fillStyle = tagColor;
+  ctx.fillText(statusTag, 0, yOffset + 14);
+}
+
+function drawScannerWave(ctx, ship, scanner) {
+  const maxRange = getShipScanRange(ship);
+  ctx.save();
+  ctx.translate(ship.x, ship.y);
+
+  ctx.strokeStyle = 'rgba(44, 230, 200, 0.14)';
+  ctx.lineWidth = 1.25;
+  ctx.setLineDash([5, 8]);
+  ctx.beginPath();
+  ctx.arc(0, 0, maxRange, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  if (scanner.pulseAlpha > 0.02) {
+    ctx.strokeStyle = PALETTE.teal;
+    ctx.globalAlpha = scanner.pulseAlpha;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, scanner.pulseRadius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(44, 230, 200, 0.08)';
+    ctx.beginPath();
+    ctx.arc(0, 0, scanner.pulseRadius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawShipTrailAndVector(ctx, ship) {
+  if (ship.trail.length > 1) {
+    ctx.save();
+    for (let i = 1; i < ship.trail.length; i += 1) {
+      const a = ship.trail[i - 1];
+      const b = ship.trail[i];
+      const frac = i / ship.trail.length;
+      ctx.strokeStyle = b.thrusting ? PALETTE.ochreBright : PALETTE.teal;
+      ctx.globalAlpha = frac * 0.55;
+      ctx.lineWidth = 1.5 + frac * 3;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  for (const p of ship.exhaustParticles) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+    ctx.restore();
+  }
+
+  const speed = Math.hypot(ship.vx, ship.vy);
+  if (speed > 18) {
+    const vxNorm = ship.vx / speed;
+    const vyNorm = ship.vy / speed;
+    const len = Math.min(92, 26 + speed * 0.22);
+    ctx.save();
+    ctx.strokeStyle = PALETTE.teal;
+    ctx.globalAlpha = 0.72;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(ship.x + vxNorm * 22, ship.y + vyNorm * 22);
+    ctx.lineTo(ship.x + vxNorm * len, ship.y + vyNorm * len);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = PALETTE.teal;
+    ctx.beginPath();
+    ctx.arc(ship.x + vxNorm * len, ship.y + vyNorm * len, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawPlayerShip(ctx, ship, sprites, t) {
+  ctx.save();
+  ctx.translate(ship.x, ship.y);
+  ctx.rotate(ship.angle);
+
+  if (ship.thrusting) {
+    const flameLen = 20 + Math.sin(t * 48) * 6;
+    ctx.fillStyle = PALETTE.vermilion;
+    ctx.beginPath();
+    ctx.moveTo(-14, -7);
+    ctx.lineTo(-14 - flameLen, 0);
+    ctx.lineTo(-14, 7);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = PALETTE.ochreBright;
+    ctx.beginPath();
+    ctx.moveTo(-14, -4);
+    ctx.lineTo(-14 - flameLen * 0.65, 0);
+    ctx.lineTo(-14, 4);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  if (ship.braking || ship.reversing) {
+    ctx.fillStyle = PALETTE.ice;
+    ctx.fillRect(10, -10, 7, 3);
+    ctx.fillRect(10, 7, 7, 3);
+  }
+
+  const shipSprite = sprites?.get?.('ship_cutter');
+  if (shipSprite && shipSprite.complete && shipSprite.naturalWidth > 0) {
+    ctx.rotate(Math.PI * 0.5);
+    ctx.drawImage(shipSprite, -24, -24, 48, 48);
+  } else {
+    ctx.fillStyle = PALETTE.ivory;
+    ctx.strokeStyle = PALETTE.voidDeep;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(22, 0);
+    ctx.lineTo(-14, -14);
+    ctx.lineTo(-8, -5);
+    ctx.lineTo(-15, 0);
+    ctx.lineTo(-8, 5);
+    ctx.lineTo(-14, 14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = PALETTE.ochre;
+    ctx.fillRect(-7, -11, 9, 4);
+    ctx.fillRect(-7, 7, 9, 4);
+
+    ctx.fillStyle = PALETTE.teal;
+    ctx.beginPath();
+    ctx.arc(4, 0, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawOffscreenWaypoints(ctx, sector, ship, camera, width, height) {
+  const margin = 46;
+  for (const body of sector.bodies) {
+    if (body.kind !== 'beacon' && body.kind !== 'vault' && body.kind !== 'gate' && body.scanned) {
+      continue;
+    }
+    const screen = worldToScreen(body.x, body.y, camera, width, height);
+    if (
+      screen.x > margin &&
+      screen.x < width - margin &&
+      screen.y > margin &&
+      screen.y < height - margin
+    ) {
+      continue;
+    }
+
+    const angle = Math.atan2(screen.y - height * 0.5, screen.x - width * 0.5);
+    const rx = width * 0.5 - margin;
+    const ry = height * 0.5 - margin;
+    const scale = Math.min(
+      Math.abs(rx / (Math.cos(angle) || 0.0001)),
+      Math.abs(ry / (Math.sin(angle) || 0.0001)),
+    );
+    const px = width * 0.5 + Math.cos(angle) * scale;
+    const py = height * 0.5 + Math.sin(angle) * scale;
+
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(angle);
+    ctx.fillStyle = body.kind === 'vault'
+      ? PALETTE.ochreBright
+      : body.kind === 'beacon'
+        ? PALETTE.violet
+        : body.kind === 'gate'
+          ? PALETTE.teal
+          : PALETTE.ochre;
+    ctx.beginPath();
+    ctx.moveTo(9, 0);
+    ctx.lineTo(-6, -6);
+    ctx.lineTo(-6, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    const distAu = (Math.hypot(body.x - ship.x, body.y - ship.y) / 600).toFixed(1);
+    ctx.save();
+    ctx.font = 'bold 10px Menlo, Consolas, monospace';
+    ctx.fillStyle = PALETTE.ivory;
+    ctx.textAlign = 'center';
+    ctx.fillText(`${body.name} ${distAu}AU`, Math.max(84, Math.min(width - 84, px)), Math.max(76, Math.min(height - 32, py + 16)));
+    ctx.restore();
+  }
+}
