@@ -2,6 +2,8 @@ export function createAudioEngine() {
   let ctx = null;
   let thrustGain = null;
   let thrustFilter = null;
+  let droneGain = null;
+  let lastWarningTime = 0;
   let muted = false;
 
   function ensureContext() {
@@ -45,6 +47,19 @@ export function createAudioEngine() {
     thrustFilter.connect(thrustGain);
     thrustGain.connect(ctx.destination);
     noise.start();
+
+    const droneOsc = ctx.createOscillator();
+    const droneFilter = ctx.createBiquadFilter();
+    droneGain = ctx.createGain();
+    droneOsc.type = 'triangle';
+    droneOsc.frequency.value = 54;
+    droneFilter.type = 'lowpass';
+    droneFilter.frequency.value = 140;
+    droneGain.gain.value = 0.018;
+    droneOsc.connect(droneFilter);
+    droneFilter.connect(droneGain);
+    droneGain.connect(ctx.destination);
+    droneOsc.start();
   }
 
   function setThrustSound(isThrusting, isBraking) {
@@ -133,10 +148,30 @@ export function createAudioEngine() {
     osc.stop(now + 0.58);
   }
 
+  function playLowFuelWarning() {
+    const audioCtx = ensureContext();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    if (now - lastWarningTime < 2.2) return;
+    lastWarningTime = now;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.setValueAtTime(190, now + 0.12);
+    gain.gain.setValueAtTime(0.045, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.3);
+  }
+
   function setMuted(flag) {
     muted = flag;
-    if (muted && thrustGain && ctx) {
-      thrustGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.02);
+    if (muted && ctx) {
+      if (thrustGain) thrustGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.02);
+      if (droneGain) droneGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.02);
     }
   }
 
@@ -148,6 +183,7 @@ export function createAudioEngine() {
     playSamplePing,
     playDockChime,
     playJumpSweep,
+    playLowFuelWarning,
     setMuted,
   };
 }

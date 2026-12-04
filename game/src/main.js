@@ -9,6 +9,7 @@ import { createInputController } from './input.js';
 import { createCamera, updateCamera, renderSpaceScene, worldToScreen } from './render.js';
 import { createHudState, renderHud, hitTestHudButton } from './hud.js';
 import { createAudioEngine } from './audio.js';
+import { loadGameSprites } from './assets.js';
 import { parseShotParams, runDeterministicShot } from './shots.js';
 
 const canvas = document.getElementById('space-canvas');
@@ -16,6 +17,7 @@ const ctx = canvas.getContext('2d');
 
 const shotParams = parseShotParams();
 const audio = createAudioEngine();
+const spriteBundle = loadGameSprites();
 
 let state = createGameState(shotParams.seed);
 
@@ -39,7 +41,7 @@ function createGameState(seed) {
     log: createFoundLog(),
     camera,
     hud: createHudState(),
-    sprites: new Map(),
+    sprites: spriteBundle.sprites,
     activeSurfaceBody: null,
     endReason: '',
     stats: {
@@ -277,8 +279,10 @@ function renderFrame() {
 if (shotParams.shot) {
   runDeterministicShot(state, shotParams.shot, { finishExpedition });
   updateCamera(state.camera, state.ship, 1, true);
-  renderFrame();
-  window.__APHELION_READY__ = true;
+  spriteBundle.ready.then(() => {
+    renderFrame();
+    window.__APHELION_READY__ = true;
+  });
 } else {
   let lastTime = performance.now();
   let accumulator = 0;

@@ -62,10 +62,10 @@ function drawBackdropNebulae(ctx, sector, camera, width, height, sprites) {
   const bgSprite = sprites?.get?.('nebula_backdrop');
   if (bgSprite && bgSprite.complete && bgSprite.naturalWidth > 0) {
     ctx.save();
-    ctx.globalAlpha = 0.28;
-    const ox = -((camera.x * 0.08) % width);
-    const oy = -((camera.y * 0.08) % height);
-    ctx.drawImage(bgSprite, ox * 0.25, oy * 0.25, width, height);
+    ctx.globalAlpha = 0.42;
+    const parallaxX = ((camera.x * 0.04) % 90) - 45;
+    const parallaxY = ((camera.y * 0.04) % 60) - 30;
+    ctx.drawImage(bgSprite, -60 - parallaxX, -40 - parallaxY, width + 120, height + 80);
     ctx.restore();
   }
 
@@ -226,24 +226,66 @@ function drawCelestialBodies(ctx, sector, ship, scanner, t, sprites) {
       ctx.setLineDash([]);
     }
 
+    if (body.kind === 'comet') {
+      const tailAngle = Math.atan2(body.y, body.x);
+      ctx.save();
+      ctx.rotate(tailAngle);
+      ctx.fillStyle = 'rgba(94, 242, 230, 0.22)';
+      ctx.beginPath();
+      ctx.moveTo(0, -body.radius * 0.65);
+      ctx.lineTo(body.radius * 4.4, -body.radius * 0.2);
+      ctx.lineTo(body.radius * 4.4, body.radius * 0.35);
+      ctx.lineTo(0, body.radius * 0.65);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(226, 255, 255, 0.32)';
+      ctx.beginPath();
+      ctx.moveTo(0, -body.radius * 0.28);
+      ctx.lineTo(body.radius * 2.8, 0);
+      ctx.lineTo(0, body.radius * 0.28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
     if (body.ringed) {
       ctx.save();
-      ctx.rotate(-0.38);
+      ctx.rotate(-0.36);
       ctx.strokeStyle = body.accent;
-      ctx.lineWidth = 6;
-      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = 7;
+      ctx.globalAlpha = 0.78;
       ctx.beginPath();
-      ctx.ellipse(0, 0, body.radius * 1.75, body.radius * 0.48, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, body.radius * 1.82, body.radius * 0.52, 0, Math.PI, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
     const sprite = sprites?.get?.(body.spriteKey);
     if (sprite && sprite.complete && sprite.naturalWidth > 0) {
-      const drawSize = body.radius * (body.kind === 'planet' ? 2.25 : 2.5);
+      const prevSmooth = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = false;
+      const drawSize = body.radius * (body.kind === 'planet' ? 2.15 : 2.35);
       ctx.drawImage(sprite, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+      ctx.imageSmoothingEnabled = prevSmooth;
     } else {
       drawFallbackBody(ctx, body, t);
+    }
+
+    if (body.ringed) {
+      ctx.save();
+      ctx.rotate(-0.36);
+      ctx.strokeStyle = body.accent;
+      ctx.lineWidth = 7;
+      ctx.globalAlpha = 0.88;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, body.radius * 1.82, body.radius * 0.52, 0, 0, Math.PI);
+      ctx.stroke();
+      ctx.strokeStyle = PALETTE.teal;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, body.radius * 1.56, body.radius * 0.42, 0, 0, Math.PI);
+      ctx.stroke();
+      ctx.restore();
     }
 
     if (body.moons) {
@@ -512,8 +554,11 @@ function drawPlayerShip(ctx, ship, sprites, t) {
 
   const shipSprite = sprites?.get?.('ship_cutter');
   if (shipSprite && shipSprite.complete && shipSprite.naturalWidth > 0) {
+    const prevSmooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
     ctx.rotate(Math.PI * 0.5);
-    ctx.drawImage(shipSprite, -24, -24, 48, 48);
+    ctx.drawImage(shipSprite, -26, -26, 52, 52);
+    ctx.imageSmoothingEnabled = prevSmooth;
   } else {
     ctx.fillStyle = PALETTE.ivory;
     ctx.strokeStyle = PALETTE.voidDeep;
