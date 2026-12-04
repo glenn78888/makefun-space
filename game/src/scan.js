@@ -12,6 +12,8 @@ export function createScannerState() {
     waveformPhase: 0,
     recentBanner: null,
     bannerTimer: 0,
+    callouts: [],
+    revealedLinks: [],
   };
 }
 
@@ -21,6 +23,14 @@ export function updateScanner(scanner, ship, sector, scanningInput, dt, onScanCo
     scanner.bannerTimer = Math.max(0, scanner.bannerTimer - dt);
     if (scanner.bannerTimer === 0) {
       scanner.recentBanner = null;
+    }
+  }
+  for (let i = scanner.callouts.length - 1; i >= 0; i -= 1) {
+    const c = scanner.callouts[i];
+    c.y -= 24 * dt;
+    c.life -= dt;
+    if (c.life <= 0) {
+      scanner.callouts.splice(i, 1);
     }
   }
 
@@ -82,6 +92,24 @@ export function updateScanner(scanner, ship, sector, scanningInput, dt, onScanCo
 export function showDiscoveryBanner(scanner, title, detail, color = '#2ce6c8') {
   scanner.recentBanner = { title, detail, color };
   scanner.bannerTimer = 4.2;
+}
+
+export function spawnWorldCallout(scanner, x, y, text, color = '#2ce6c8') {
+  scanner.callouts.push({
+    x,
+    y,
+    text,
+    color,
+    life: 2.4,
+    maxLife: 2.4,
+  });
+}
+
+export function addNavLink(scanner, fromId, toId, color = '#2ce6c8', label = 'ROUTE') {
+  const exists = scanner.revealedLinks.some((l) => l.fromId === fromId && l.toId === toId);
+  if (!exists) {
+    scanner.revealedLinks.push({ fromId, toId, color, label });
+  }
 }
 
 function findBestScanTarget(ship, sector, maxRange) {

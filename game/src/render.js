@@ -1,4 +1,5 @@
-import { PALETTE, PHYSICS } from './config.js';
+import { PALETTE } from './config.js';
+import { predictBallisticArc } from './physics.js';
 import { getShipScanRange } from './ship.js';
 
 export function createCamera() {
@@ -46,12 +47,14 @@ export function renderSpaceScene(ctx, state, width, height) {
   ctx.translate(-camera.x, -camera.y);
 
   drawOrbitTracks(ctx, sector);
+  drawDiscoveredRoutes(ctx, sector, scanner, t);
   drawAsteroidBelt(ctx, sector, sprites);
   drawCentralStar(ctx, sector.star, t, sprites);
   drawCelestialBodies(ctx, sector, ship, scanner, t, sprites);
-  drawScannerWave(ctx, ship, scanner);
-  drawShipTrailAndVector(ctx, ship);
+  drawScannerWave(ctx, ship, sector, scanner, t);
+  drawShipTrailAndVector(ctx, ship, sector);
   drawPlayerShip(ctx, ship, sprites, t);
+  drawWorldCallouts(ctx, scanner);
 
   ctx.restore();
 
@@ -444,13 +447,49 @@ function drawBodyLabel(ctx, body) {
   ctx.fillText(statusTag, 0, yOffset + 14);
 }
 
-function drawScannerWave(ctx, ship, scanner) {
+function drawDiscoveredRoutes(ctx, sector, scanner, t) {
+  if (!scanner.revealedLinks || scanner.revealedLinks.length === 0) return;
+  ctx.save();
+  for (const link of scanner.revealedLinks) {
+    const a = sector.bodies.find((b) => b.id === link.fromId);
+    const b = sector.bodies.find((b) => b.id === link.toId);
+    if (!a || !b) continue;
+
+    ctx.strokeStyle = link.color;
+    ctx.globalAlpha = 0.52;
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = -t * 28;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+
+    const mx = (a.x + b.x) * 0.5;
+    const my = (a.y + b.y) * 0.5;
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 0.9;
+    ctx.font = 'bold 10px Menlo, Consolas, monospace';
+    ctx.textAlign = 'center';
+    const tw = ctx.measureText(link.label).width + 12;
+    ctx.fillStyle = 'rgba(8, 13, 26, 0.85)';
+    ctx.fillRect(mx - tw * 0.5, my - 9, tw, 18);
+    ctx.strokeStyle = link.color;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(mx - tw * 0.5, my - 9, tw, 18);
+    ctx.fillStyle = link.color;
+    ctx.fillText(link.label, mx, my + 3);
+  }
+  ctx.restore();
+}
+
+function drawScannerWave(ctx, ship, sector, scanner, t) {
   const maxRange = getShipScanRange(ship);
   ctx.save();
   ctx.translate(ship.x, ship.y);
 
-  ctx.strokeStyle = 'rgba(44, 230, 200, 0.14)';
-  ctx.lineWidth = 1.25;
+  ctx.strokeStyle = 'rgba(44, 230, 200, 0.16)';
+  ctx.lineWidth = 1.4;
   ctx.setLineDash([5, 8]);
   ctx.beginPath();
   ctx.arc(0, 0, maxRange, 0, Math.PI * 2);
@@ -465,15 +504,89 @@ function drawScannerWave(ctx, ship, scanner) {
     ctx.arc(0, 0, scanner.pulseRadius, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(44, 230, 200, 0.08)';
+    ctx.fillStyle = 'rgba(44, 230, 200, 0.09)';
     ctx.beginPath();
     ctx.arc(0, 0, scanner.pulseRadius, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
+
+  if (scanner.active && scanner.targetBodyId) {
+    const target = sector.bodies.find((b) => b.id === scanner.targetBodyId);
+    if (target) {
+      ctx.save();
+      const angle = Math.atan2(target.y - ship.y, target.x - ship.x);
+      const dist = Math.hypot(target.x - ship.x, target.y - ship.y);
+
+      ctx.fillStyle = 'rgba(44, 230, 200, 0.11)';
+      ctx.beginPath();
+      ctx.moveTo(ship.x, ship.y);
+      ctx.arc(ship.x, ship.y, Math.max(40, dist - target.radius * 0.5), angle - 0.16, angle + 0.16);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = PALETTE.teal;
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = -t * 55;
+      ctx.beginPath();
+      ctx.moveTo(ship.x, ship.y);
+      ctx.lineTo(target.x, target.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      for (let i = 0; i < 4; i += 1) {
+        const p = ((t * 1.1 + i * 0.25) % 1);
+        const px = ship.x + (target.x - ship.x) * p;
+        const py = ship.y + (target.y - ship.y) * p;
+        ctx.fillStyle = PALETTE.ochreBright;
+        ctx.fillRect(px - 3, py - 3, 6, 6);
+      }
+
+      const pct = Math.round((target.scanProgress || 0) * 100);
+      ctx.fillStyle = PALETTE.teal;
+      ctx.font = 'bold 14px Menlo, Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`SCANNING ${pct}%`, target.x, target.y - target.radius - 24);
+      ctx.restore();
+    }
+  }
 }
 
-function drawShipTrailAndVector(ctx, ship) {
+function drawWorldCallouts(ctx, scanner) {
+  if (!scanner.callouts || scanner.callouts.length === 0) return;
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 13px Menlo, Consolas, monospace';
+  for (const c of scanner.callouts) {
+    ctx.globalAlpha = Math.min(1, c.life / (c.maxLife * 0.45));
+    const tw = ctx.measureText(c.text).width + 16;
+    ctx.fillStyle = 'rgba(8, 13, 26, 0.90)';
+    ctx.fillRect(c.x - tw * 0.5, c.y - 13, tw, 22);
+    ctx.strokeStyle = c.color;
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(c.x - tw * 0.5, c.y - 13, tw, 22);
+    ctx.fillStyle = c.color;
+    ctx.fillText(c.text, c.x, c.y + 2);
+  }
+  ctx.restore();
+}
+
+function drawShipTrailAndVector(ctx, ship, sector) {
+  const arc = predictBallisticArc(ship, sector, 14, 0.13);
+  if (arc.length > 0) {
+    ctx.save();
+    for (let i = 0; i < arc.length; i += 1) {
+      const pt = arc[i];
+      const frac = 1 - i / arc.length;
+      ctx.globalAlpha = frac * 0.65;
+      ctx.fillStyle = PALETTE.teal;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 1.8 + frac * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
   if (ship.trail.length > 1) {
     ctx.save();
     for (let i = 1; i < ship.trail.length; i += 1) {

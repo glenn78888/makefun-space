@@ -8,18 +8,23 @@ export function updateShipPhysics(ship, sector, controls, dt, audio) {
   ship.thrusting = false;
   ship.reversing = false;
   ship.braking = false;
+  ship.turningDir = 0;
 
   if (controls.turnLeft) {
     ship.angle -= PHYSICS.turnSpeed * dt;
+    ship.turningDir = -1;
   }
   if (controls.turnRight) {
     ship.angle += PHYSICS.turnSpeed * dt;
+    ship.turningDir = 1;
   }
 
   if (controls.aimAngle !== null && controls.mouseSteer) {
     const delta = normalizeAngle(controls.aimAngle - ship.angle);
     const maxStep = PHYSICS.turnSpeed * 1.45 * dt;
-    ship.angle += Math.max(-maxStep, Math.min(maxStep, delta));
+    const step = Math.max(-maxStep, Math.min(maxStep, delta));
+    ship.angle += step;
+    if (Math.abs(step) > 0.01) ship.turningDir = Math.sign(step);
   }
 
   const cosA = Math.cos(ship.angle);
@@ -30,13 +35,22 @@ export function updateShipPhysics(ship, sector, controls, dt, audio) {
     ship.vy += sinA * PHYSICS.thrustAccel * dt;
     ship.fuel = Math.max(0, ship.fuel - RESOURCES.fuelBurnMain * efficiency * dt);
     ship.thrusting = true;
-    emitExhaust(ship, -cosA, -sinA, '#ffd166', 1.0);
+    emitExhaust(ship, -cosA, -sinA, '#ffd166', 1.05);
+    if (ship.fuel <= RESOURCES.fuelReserveWarning && audio) {
+      audio.playLowFuelWarning();
+    }
   } else if (controls.reverse && canBurn) {
     ship.vx -= cosA * PHYSICS.reverseAccel * dt;
     ship.vy -= sinA * PHYSICS.reverseAccel * dt;
     ship.fuel = Math.max(0, ship.fuel - RESOURCES.fuelBurnMain * 0.55 * efficiency * dt);
     ship.reversing = true;
     emitExhaust(ship, cosA, sinA, '#8fe3ff', 0.65);
+  }
+
+  if (ship.turningDir !== 0 && canBurn) {
+    const sideX = -sinA * ship.turningDir;
+    const sideY = cosA * ship.turningDir;
+    emitExhaust(ship, sideX * 0.7, sideY * 0.7, '#9fe8ff', 0.42);
   }
 
   if (controls.brake && canBurn) {
@@ -47,6 +61,7 @@ export function updateShipPhysics(ship, sector, controls, dt, audio) {
       ship.vy *= damping;
       ship.fuel = Math.max(0, ship.fuel - RESOURCES.fuelBurnBrake * efficiency * dt);
       ship.braking = true;
+      emitExhaust(ship, ship.vx / speed, ship.vy / speed, '#8fe3ff', 0.52);
     } else {
       ship.vx = 0;
       ship.vy = 0;
@@ -223,6 +238,42 @@ function recordTrailAndExhaust(ship, dt) {
       ship.exhaustParticles.splice(i, 1);
     }
   }
+}
+
+export function predictBallisticArc(ship, sector, steps = 16, stepDt = 0.14) {
+  const points = [];
+  let px = ship.x;
+  let py = ship.y;
+  let vx = ship.vx;
+  let vy = ship.vy;
+  if (Math.hypot(vx, vy) < 16) return points;
+
+  const starInfluence = sector.star.radius * 5.2;
+  for (let i = 0; i < steps; i += 1) {
+    const sx = sector.star.x - px;
+    const sy = sector.star.y - py;
+    const sDist = Math.hypot(sx, sy);
+    if (sDist > sector.star.radius + 14 && sDist < starInfluence) {
+      const pull = (PHYSICS.gravityStrength * 1.15) / (sDist * sDist + 9000);
+      vx += (sx / sDist) * pull * stepDt;
+      vy += (sy / sDist) * pull * stepDt;
+    }
+    for (const body of sector.bodies) {
+      if (body.kind !== 'planet') continue;
+      const dx = body.x - px;
+      const dy = body.y - py;
+      const dist = Math.hypot(dx, dy);
+      if (dist > body.radius + 10 && dist < body.radius * PHYSICS.gravityRangeScale) {
+        const pull = (PHYSICS.gravityStrength * 0.42 * (body.radius / 50)) / (dist * dist + 4200);
+        vx += (dx / dist) * pull * stepDt;
+        vy += (dy / dist) * pull * stepDt;
+      }
+    }
+    px += vx * stepDt;
+    py += vy * stepDt;
+    points.push({ x: px, y: py });
+  }
+  return points;
 }
 
 export function normalizeAngle(radians) {

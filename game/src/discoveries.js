@@ -1,6 +1,6 @@
 import { addFuel, applyUpgrade, repairHull } from './ship.js';
 import { appendLogEntry } from './log.js';
-import { showDiscoveryBanner } from './scan.js';
+import { addNavLink, showDiscoveryBanner, spawnWorldCallout } from './scan.js';
 
 const SCAN_FINDINGS = {
   glacier: 'Sub-glacial brine plumes & resonant ice cavities',
@@ -33,6 +33,18 @@ export function processBodyScan(body, sector, state, audio) {
     if (gainedFuel > 0) bonusText += ` • +${gainedFuel} FUEL`;
   }
 
+  spawnWorldCallout(scanner, body.x, body.y - body.radius - 18, bonusText, '#2ce6c8');
+
+  if (body.id === 'vespera-iv') {
+    addNavLink(scanner, 'vespera-iv', 'halys-comet', '#8fe3ff', 'CRYO REFUEL');
+  }
+  if (body.id === 'halys-comet') {
+    addNavLink(scanner, 'halys-comet', 'opaline-ring', '#ffd166', 'HIGH DATA');
+  }
+  if (body.id === 'opaline-ring') {
+    addNavLink(scanner, 'opaline-ring', 'beacon-amber', '#9e7bff', 'CIPHER SIGNAL');
+  }
+
   appendLogEntry(log, {
     category: body.kind === 'beacon' || body.kind === 'vault' ? 'cipher' : 'scan',
     sectorCode: sector.code,
@@ -43,7 +55,8 @@ export function processBodyScan(body, sector, state, audio) {
 
   if (body.grantsCipher) {
     universe.ciphersFound += 1;
-    unlockSectorGate(sector, universe, log);
+    unlockSectorGate(sector, universe, log, scanner, body.id);
+    spawnWorldCallout(scanner, body.x, body.y - body.radius - 42, 'HYPER-GATE UNLOCKED!', '#ffd166');
   }
 
   if (body.upgradeReward) {
@@ -163,10 +176,13 @@ export function dockAtHearthStation(state, audio) {
   }
 }
 
-function unlockSectorGate(sector, universe, log) {
+function unlockSectorGate(sector, universe, log, scanner, fromBodyId) {
   const gate = sector.bodies.find((b) => b.kind === 'gate');
   if (gate && !gate.unlocked) {
     gate.unlocked = true;
+    if (scanner && fromBodyId) {
+      addNavLink(scanner, fromBodyId, gate.id, '#2ce6c8', 'HYPER-LANE OPEN');
+    }
     appendLogEntry(log, {
       category: 'route',
       sectorCode: sector.code,

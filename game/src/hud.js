@@ -11,6 +11,7 @@ export function createHudState() {
 export function renderHud(ctx, state, width, height) {
   state.hud.buttons = [];
   drawTopLeftResources(ctx, state);
+  drawTopCenterRouteGuide(ctx, state, width);
   drawTopRightRadar(ctx, state, width);
   drawBottomLeftFoundLog(ctx, state, height);
   drawBottomRightTelemetry(ctx, state, width, height);
@@ -72,33 +73,85 @@ function drawTopLeftResources(ctx, state) {
   const hullRatio = ship.hull / ship.maxHull;
   const fuelColor = ship.fuel <= RESOURCES.fuelReserveWarning ? PALETTE.vermilion : PALETTE.ochreBright;
 
-  drawMeterBar(ctx, x + 14, y + 52, 148, 22, 'FUEL', `${Math.round(ship.fuel)}/${ship.maxFuel}`, fuelRatio, fuelColor);
-  drawMeterBar(ctx, x + 176, y + 52, 152, 22, 'HULL', `${Math.round(ship.hull)}%`, hullRatio, PALETTE.teal);
+  drawMeterBar(ctx, x + 14, y + 52, 152, 24, 'FUEL', `${Math.round(ship.fuel)}/${ship.maxFuel}`, fuelRatio, fuelColor);
+  drawMeterBar(ctx, x + 174, y + 52, 154, 24, 'HULL', `${Math.round(ship.hull)}%`, hullRatio, PALETTE.teal);
 
-  drawBigStat(ctx, x + 14, y + 92, 102, 48, 'DATA', `${Math.round(ship.data)}`, PALETTE.teal);
-  drawBigStat(ctx, x + 122, y + 92, 98, 48, 'ORE', `${Math.round(ship.ore)}`, PALETTE.ochreBright);
+  drawBigStat(ctx, x + 14, y + 88, 102, 52, 'DATA', `${Math.round(ship.data)}`, PALETTE.teal);
+  drawBigStat(ctx, x + 122, y + 88, 98, 52, 'ORE', `${Math.round(ship.ore)}`, PALETTE.ochreBright);
 
   const distAu = (Math.hypot(ship.x, ship.y) / 600).toFixed(2);
-  drawBigStat(ctx, x + 226, y + 92, 102, 48, 'DIST AU', distAu, universe.ciphersFound > 0 ? PALETTE.violet : PALETTE.ivory);
+  drawBigStat(ctx, x + 226, y + 88, 102, 52, 'DIST AU', distAu, universe.ciphersFound > 0 ? PALETTE.violet : PALETTE.ivory);
+}
+
+function drawTopCenterRouteGuide(ctx, state, width) {
+  if (state.scanner.recentBanner || state.mode !== 'play') return;
+  const { sector, ship, universe } = state;
+  const gate = sector.bodies.find((b) => b.kind === 'gate');
+  const beacon = sector.bodies.find((b) => b.kind === 'beacon' && !b.scanned);
+  const vault = sector.bodies.find((b) => b.kind === 'vault' && !b.scanned);
+  const comet = sector.bodies.find((b) => b.kind === 'comet' && !b.sampled);
+
+  let msg = `OUTER RIM MULTIPLIER: ${(1 + Math.hypot(ship.x, ship.y) / 1500).toFixed(2)}x  •  RETURN TO HEARTH ANYTIME`;
+  let accent = PALETTE.panelStroke;
+
+  if (ship.fuel <= RESOURCES.fuelReserveWarning && comet) {
+    msg = `LOW FUEL! REFUEL AT ${comet.name.toUpperCase()} OR DOCK AT HEARTH`;
+    accent = PALETTE.vermilion;
+  } else if (vault) {
+    msg = `FINAL OBJECTIVE: REACH & DECODE ${vault.name.toUpperCase()} (RIM)`;
+    accent = PALETTE.ochreBright;
+  } else if (gate && gate.unlocked) {
+    msg = `HYPER-GATE OPEN! PRESS [M] STAR CHART TO ENTER NEXT SECTOR`;
+    accent = PALETTE.teal;
+  } else if (beacon) {
+    const distAu = (Math.hypot(beacon.x - ship.x, beacon.y - ship.y) / 600).toFixed(1);
+    msg = `OBJECTIVE: SCAN ${beacon.name.toUpperCase()} (${distAu} AU) TO UNLOCK GATE`;
+    accent = PALETTE.ochre;
+  }
+
+  const w = 470;
+  const h = 34;
+  const x = (width - w) * 0.5;
+  const y = 16;
+  drawPanel(ctx, x, y, w, h, accent);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = PALETTE.ivory;
+  ctx.font = 'bold 12px Menlo, Consolas, monospace';
+  ctx.fillText(msg, width * 0.5, y + 21);
+
+  if (ship.scanRangeLevel > 1 || ship.thrusterLevel > 1) {
+    const badges = [];
+    if (ship.scanRangeLevel > 1) badges.push(`DISH MK-${ship.scanRangeLevel}`);
+    if (ship.thrusterLevel > 1) badges.push(`ION MK-${ship.thrusterLevel}`);
+    ctx.fillStyle = PALETTE.violet;
+    ctx.font = 'bold 11px Menlo, Consolas, monospace';
+    ctx.fillText(`UPGRADES: ${badges.join(' • ')}`, width * 0.5, y + 50);
+  }
+  ctx.textAlign = 'left';
 }
 
 function drawMeterBar(ctx, x, y, w, h, label, valueText, ratio, fillColor) {
-  ctx.fillStyle = '#091124';
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = fillColor;
-  ctx.fillRect(x + 2, y + 2, Math.max(0, (w - 4) * Math.min(1, Math.max(0, ratio))), h - 4);
-  ctx.strokeStyle = PALETTE.panelStroke;
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(x, y, w, h);
+  ctx.fillStyle = PALETTE.slate;
+  ctx.font = 'bold 11px Menlo, Consolas, monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(label, x, y + 8);
 
-  ctx.font = 'bold 12px Menlo, Consolas, monospace';
-  ctx.fillStyle = PALETTE.voidDeep;
-  ctx.textAlign = 'left';
-  ctx.fillText(label, x + 7, y + 15);
-  ctx.fillStyle = PALETTE.ivory;
+  ctx.fillStyle = fillColor;
+  ctx.font = 'bold 13px Menlo, Consolas, monospace';
   ctx.textAlign = 'right';
-  ctx.fillText(valueText, x + w - 6, y + 15);
+  ctx.fillText(valueText, x + w, y + 9);
   ctx.textAlign = 'left';
+
+  const barY = y + 13;
+  const barH = Math.max(8, h - 13);
+  ctx.fillStyle = '#091124';
+  ctx.fillRect(x, barY, w, barH);
+  ctx.fillStyle = fillColor;
+  ctx.fillRect(x + 2, barY + 2, Math.max(0, (w - 4) * Math.min(1, Math.max(0, ratio))), barH - 4);
+  ctx.strokeStyle = PALETTE.panelStroke;
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(x, barY, w, barH);
 }
 
 function drawBigStat(ctx, x, y, w, h, label, value, color) {
@@ -114,8 +167,8 @@ function drawBigStat(ctx, x, y, w, h, label, value, color) {
   ctx.fillText(label, x + 8, y + 15);
 
   ctx.fillStyle = color;
-  ctx.font = 'bold 21px Menlo, Consolas, monospace';
-  ctx.fillText(value, x + 8, y + 39);
+  ctx.font = 'bold 23px Menlo, Consolas, monospace';
+  ctx.fillText(value, x + 8, y + 42);
 }
 
 function drawTopRightRadar(ctx, state, width) {
