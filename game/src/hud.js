@@ -54,33 +54,33 @@ function drawPanel(ctx, x, y, w, h, accent = PALETTE.panelStroke) {
 
 function drawTopLeftResources(ctx, state) {
   const { ship, sector, universe } = state;
-  const x = 16;
-  const y = 16;
-  const w = 342;
-  const h = 152;
+  const x = 14;
+  const y = 14;
+  const w = 322;
+  const h = 146;
   drawPanel(ctx, x, y, w, h, PALETTE.ochre);
 
   ctx.fillStyle = PALETTE.ochreBright;
   ctx.font = 'bold 14px Menlo, Consolas, monospace';
   ctx.textAlign = 'left';
-  ctx.fillText(`${GAME_TITLE}  •  ${sector.code}`, x + 14, y + 23);
+  ctx.fillText(`${GAME_TITLE}  •  ${sector.code}`, x + 12, y + 22);
 
   ctx.fillStyle = PALETTE.slate;
   ctx.font = 'bold 11px Menlo, Consolas, monospace';
-  ctx.fillText(`${SHIP_NAME}  |  ${sector.name.toUpperCase()} (${sector.rewardMultiplier.toFixed(1)}x)`, x + 14, y + 40);
+  ctx.fillText(`${SHIP_NAME}  |  ${sector.name.toUpperCase()} (${sector.rewardMultiplier.toFixed(1)}x)`, x + 12, y + 38);
 
   const fuelRatio = ship.fuel / ship.maxFuel;
   const hullRatio = ship.hull / ship.maxHull;
   const fuelColor = ship.fuel <= RESOURCES.fuelReserveWarning ? PALETTE.vermilion : PALETTE.ochreBright;
 
-  drawMeterBar(ctx, x + 14, y + 52, 152, 24, 'FUEL', `${Math.round(ship.fuel)}/${ship.maxFuel}`, fuelRatio, fuelColor);
-  drawMeterBar(ctx, x + 174, y + 52, 154, 24, 'HULL', `${Math.round(ship.hull)}%`, hullRatio, PALETTE.teal);
+  drawMeterBar(ctx, x + 12, y + 50, 144, 24, 'FUEL', `${Math.round(ship.fuel)}/${ship.maxFuel}`, fuelRatio, fuelColor);
+  drawMeterBar(ctx, x + 166, y + 50, 144, 24, 'HULL', `${Math.round(ship.hull)}%`, hullRatio, PALETTE.teal);
 
-  drawBigStat(ctx, x + 14, y + 88, 102, 52, 'DATA', `${Math.round(ship.data)}`, PALETTE.teal);
-  drawBigStat(ctx, x + 122, y + 88, 98, 52, 'ORE', `${Math.round(ship.ore)}`, PALETTE.ochreBright);
+  drawBigStat(ctx, x + 12, y + 84, 96, 50, 'DATA', `${Math.round(ship.data)}`, PALETTE.teal);
+  drawBigStat(ctx, x + 114, y + 84, 92, 50, 'ORE', `${Math.round(ship.ore)}`, PALETTE.ochreBright);
 
   const distAu = (Math.hypot(ship.x, ship.y) / 600).toFixed(2);
-  drawBigStat(ctx, x + 226, y + 88, 102, 52, 'DIST AU', distAu, universe.ciphersFound > 0 ? PALETTE.violet : PALETTE.ivory);
+  drawBigStat(ctx, x + 212, y + 84, 98, 50, 'DIST AU', distAu, universe.ciphersFound > 0 ? PALETTE.violet : PALETTE.ivory);
 }
 
 function drawTopCenterRouteGuide(ctx, state, width) {
@@ -109,16 +109,19 @@ function drawTopCenterRouteGuide(ctx, state, width) {
     accent = PALETTE.ochre;
   }
 
-  const w = 470;
+  const leftBound = 350;
+  const rightBound = width - 178;
+  const avail = Math.max(260, rightBound - leftBound);
+  const w = Math.min(436, avail);
   const h = 34;
-  const x = (width - w) * 0.5;
-  const y = 16;
+  const x = Math.round(leftBound + (avail - w) * 0.5);
+  const y = 14;
   drawPanel(ctx, x, y, w, h, accent);
 
   ctx.textAlign = 'center';
   ctx.fillStyle = PALETTE.ivory;
-  ctx.font = 'bold 12px Menlo, Consolas, monospace';
-  ctx.fillText(msg, width * 0.5, y + 21);
+  ctx.font = 'bold 11px Menlo, Consolas, monospace';
+  ctx.fillText(msg, x + w * 0.5, y + 21);
 
   if (ship.scanRangeLevel > 1 || ship.thrusterLevel > 1) {
     const badges = [];
@@ -126,7 +129,7 @@ function drawTopCenterRouteGuide(ctx, state, width) {
     if (ship.thrusterLevel > 1) badges.push(`ION MK-${ship.thrusterLevel}`);
     ctx.fillStyle = PALETTE.violet;
     ctx.font = 'bold 11px Menlo, Consolas, monospace';
-    ctx.fillText(`UPGRADES: ${badges.join(' • ')}`, width * 0.5, y + 50);
+    ctx.fillText(`UPGRADES: ${badges.join(' • ')}`, x + w * 0.5, y + 50);
   }
   ctx.textAlign = 'left';
 }
@@ -173,10 +176,10 @@ function drawBigStat(ctx, x, y, w, h, label, value, color) {
 
 function drawTopRightRadar(ctx, state, width) {
   const { sector, ship, universe, hud } = state;
-  const size = 166;
-  const x = width - size - 16;
-  const y = 16;
-  drawPanel(ctx, x, y, size, size + 36, PALETTE.teal);
+  const size = 152;
+  const x = width - size - 14;
+  const y = 14;
+  drawPanel(ctx, x, y, size, size + 34, PALETTE.teal);
 
   const cx = x + size * 0.5;
   const cy = y + size * 0.5;
@@ -234,19 +237,19 @@ function drawTopRightRadar(ctx, state, width) {
   ctx.lineWidth = 1.4;
   ctx.strokeRect(x + 8, btnY, size - 16, 24);
   ctx.fillStyle = PALETTE.ivory;
-  ctx.font = 'bold 11px Menlo, Consolas, monospace';
+  ctx.font = 'bold 10px Menlo, Consolas, monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(`[M] STAR CHART  C:${universe.ciphersFound}/2`, cx, btnY + 16);
+  ctx.fillText(`[M] STAR MAP  ${universe.ciphersFound}/2`, cx, btnY + 15);
   ctx.textAlign = 'left';
   registerButton(hud, x + 8, btnY, size - 16, 24, 'toggleMap');
 }
 
 function drawBottomLeftFoundLog(ctx, state, height) {
   const entries = getRecentLogEntries(state.log, 4);
-  const w = 424;
-  const h = 152;
-  const x = 16;
-  const y = height - h - 16;
+  const w = 440;
+  const h = 146;
+  const x = 14;
+  const y = height - h - 14;
   drawPanel(ctx, x, y, w, h, PALETTE.panelStroke);
 
   ctx.fillStyle = PALETTE.ochreBright;
@@ -290,10 +293,10 @@ function drawBottomLeftFoundLog(ctx, state, height) {
 
 function drawBottomRightTelemetry(ctx, state, width, height) {
   const { ship, sector, scanner, hud } = state;
-  const w = 326;
-  const h = 152;
-  const x = width - w - 16;
-  const y = height - h - 16;
+  const w = 312;
+  const h = 146;
+  const x = width - w - 14;
+  const y = height - h - 14;
   drawPanel(ctx, x, y, w, h, scanner.active ? PALETTE.teal : PALETTE.panelStroke);
 
   const speed = Math.round(getShipSpeed(ship));
@@ -381,20 +384,20 @@ function drawBottomRightTelemetry(ctx, state, width, height) {
 function drawDiscoveryBanner(ctx, state, width) {
   const banner = state.scanner.recentBanner;
   if (!banner) return;
-  const w = 480;
+  const w = Math.min(440, Math.max(300, width - 560));
   const h = 58;
-  const x = (width - w) * 0.5;
-  const y = 20;
+  const x = Math.round((width - w) * 0.5 + 48);
+  const y = 16;
   drawPanel(ctx, x, y, w, h, banner.color);
 
   ctx.textAlign = 'center';
   ctx.fillStyle = banner.color;
-  ctx.font = 'bold 15px Menlo, Consolas, monospace';
-  ctx.fillText(banner.title, width * 0.5, y + 25);
+  ctx.font = 'bold 14px Menlo, Consolas, monospace';
+  ctx.fillText(banner.title, x + w * 0.5, y + 24);
 
   ctx.fillStyle = PALETTE.ivory;
-  ctx.font = 'bold 12px Menlo, Consolas, monospace';
-  ctx.fillText(banner.detail, width * 0.5, y + 45);
+  ctx.font = 'bold 11px Menlo, Consolas, monospace';
+  ctx.fillText(banner.detail, x + w * 0.5, y + 44);
   ctx.textAlign = 'left';
 }
 
@@ -467,25 +470,28 @@ function drawSurfaceExpeditionOverlay(ctx, state, width, height) {
   const surfaceSprite = state.sprites?.get?.('surface_horizon');
   if (surfaceSprite && surfaceSprite.complete && surfaceSprite.naturalWidth > 0) {
     ctx.save();
-    ctx.globalAlpha = 0.85;
+    ctx.globalAlpha = 0.96;
     ctx.drawImage(surfaceSprite, vistaX, vistaY, vistaW, vistaH);
     ctx.restore();
   }
 
+  ctx.save();
   ctx.fillStyle = body.color;
+  ctx.globalAlpha = 0.78;
   ctx.beginPath();
   ctx.moveTo(vistaX, vistaY + vistaH);
   for (let i = 0; i <= 12; i += 1) {
     const px = vistaX + (i / 12) * vistaW;
-    const ridge = Math.sin(i * 1.15 + body.orbitRadius * 0.01) * 18;
-    ctx.lineTo(px, vistaY + vistaH - 44 + ridge);
+    const ridge = Math.sin(i * 1.15 + body.orbitRadius * 0.01) * 9;
+    ctx.lineTo(px, vistaY + vistaH - 22 + ridge);
   }
   ctx.lineTo(vistaX + vistaW, vistaY + vistaH);
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
 
   const landerX = vistaX + vistaW * 0.5;
-  const landerY = vistaY + vistaH - 54;
+  const landerY = vistaY + vistaH - 36;
   ctx.fillStyle = PALETTE.ivory;
   ctx.fillRect(landerX - 10, landerY - 12, 20, 12);
   ctx.strokeStyle = PALETTE.ochreBright;
@@ -500,7 +506,7 @@ function drawSurfaceExpeditionOverlay(ctx, state, width, height) {
   const nodes = body.surfaceNodes || [];
   nodes.forEach((node, idx) => {
     const nx = vistaX + node.xRatio * vistaW;
-    const ny = vistaY + vistaH - 46;
+    const ny = vistaY + vistaH - 26;
     const color = node.sampled
       ? PALETTE.lime
       : node.kind === 'fuel'
@@ -715,13 +721,21 @@ function drawDebriefOverlay(ctx, state, width, height) {
 
   let ly = y + 244;
   for (const hItem of highlights) {
+    const prefix = `[${hItem.sectorCode}] ${hItem.title}`;
     ctx.fillStyle = PALETTE.ochreBright;
     ctx.font = 'bold 12px Menlo, Consolas, monospace';
-    ctx.fillText(`[${hItem.sectorCode}] ${hItem.title}`, x + 24, ly);
+    ctx.fillText(prefix, x + 24, ly);
+
+    const prefixW = ctx.measureText(prefix).width;
+    const detailX = x + 36 + prefixW;
+    const availChars = Math.max(12, Math.floor((x + w - 24 - detailX) / 7.3));
+    const detailStr = hItem.detail.length > availChars
+      ? `${hItem.detail.slice(0, availChars - 1)}…`
+      : hItem.detail;
     ctx.fillStyle = PALETTE.slate;
     ctx.font = '12px Menlo, Consolas, monospace';
-    ctx.fillText(`— ${hItem.detail.slice(0, 48)}`, x + 240, ly);
-    ly += 25;
+    ctx.fillText(`— ${detailStr}`, detailX, ly);
+    ly += 26;
   }
 
   const bx = x + w * 0.5 - 140;

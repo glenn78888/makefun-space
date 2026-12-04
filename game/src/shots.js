@@ -31,8 +31,8 @@ export function runDeterministicShot(state, shotName, handlers) {
         reverse: false,
         turnLeft: diff < -0.05,
         turnRight: diff > 0.05,
-        brake: dist <= stopDist + 40 && Math.hypot(state.ship.vx, state.ship.vy) > 45,
-        scan: shouldScan && dist < stopDist + 160,
+        brake: dist <= stopDist + 40 && Math.hypot(state.ship.vx, state.ship.vy) > 48,
+        scan: shouldScan && dist < stopDist + 165,
         aimAngle: null,
         mouseSteer: false,
       };
@@ -62,20 +62,36 @@ export function runDeterministicShot(state, shotName, handlers) {
   const monolith = sector0.bodies.find((b) => b.id === 'beacon-amber');
 
   if (shotName === 'explore' || shotName === 'start') {
-    stepAutopilot(vespera, 95, true, 420);
+    stepAutopilot(vespera, 92, true, 440);
     sampleSurfaceNode(vespera, 0, sector0, state, null);
     sampleSurfaceNode(vespera, 1, sector0, state, null);
-    stepAutopilot(halys, 110, true, 420);
-    stepAutopilot(opaline, 240, false, 320);
-    state.ship.thrusting = true;
-    state.scanner.active = false;
-    state.scanner.recentBanner = null;
-  } else if (shotName === 'scan' || shotName === 'play') {
-    stepAutopilot(vespera, 95, true, 420);
-    stepAutopilot(halys, 95, true, 420);
-    stepAutopilot(opaline, 165, false, 520);
-    for (let i = 0; i < 65; i += 1) {
+    stepAutopilot(halys, 92, true, 460);
+    stepAutopilot(opaline, 215, false, 360);
+    // Keep live main-thruster burn & clear framing toward Opaline-IX
+    const approachControls = {
+      thrust: true,
+      reverse: false,
+      turnLeft: false,
+      turnRight: false,
+      brake: false,
+      scan: false,
+      aimAngle: null,
+      mouseSteer: false,
+    };
+    for (let i = 0; i < 16; i += 1) {
       state.universe.elapsedTime += dt;
+      advanceSectorOrbits(sector0, dt);
+      updateShipPhysics(state.ship, sector0, approachControls, dt, null);
+    }
+    state.scanner.recentBanner = null;
+    state.scanner.bannerTimer = 0;
+  } else if (shotName === 'scan' || shotName === 'play') {
+    stepAutopilot(vespera, 92, true, 440);
+    stepAutopilot(halys, 92, true, 460);
+    stepAutopilot(opaline, 165, false, 520);
+    for (let i = 0; i < 58; i += 1) {
+      state.universe.elapsedTime += dt;
+      advanceSectorOrbits(sector0, dt);
       updateScanner(
         state.scanner,
         state.ship,
@@ -86,22 +102,27 @@ export function runDeterministicShot(state, shotName, handlers) {
         null,
       );
     }
+    state.scanner.recentBanner = null;
   } else if (shotName === 'surface') {
-    stepAutopilot(vespera, 95, true, 420);
+    stepAutopilot(vespera, 92, true, 440);
     sampleSurfaceNode(vespera, 0, sector0, state, null);
     state.activeSurfaceBody = vespera;
     state.mode = 'surface';
+    state.scanner.recentBanner = null;
   } else if (shotName === 'map') {
-    stepAutopilot(vespera, 95, true, 420);
-    stepAutopilot(monolith, 110, true, 760);
+    stepAutopilot(vespera, 92, true, 440);
+    stepAutopilot(halys, 92, true, 460);
+    stepAutopilot(monolith, 105, true, 760);
     state.mode = 'map';
+    state.scanner.recentBanner = null;
   } else if (shotName === 'end') {
-    stepAutopilot(vespera, 95, true, 420);
+    stepAutopilot(vespera, 92, true, 440);
     sampleSurfaceNode(vespera, 0, sector0, state, null);
     sampleSurfaceNode(vespera, 1, sector0, state, null);
     sampleSurfaceNode(vespera, 2, sector0, state, null);
-    stepAutopilot(halys, 95, true, 420);
-    stepAutopilot(monolith, 110, true, 760);
+    stepAutopilot(halys, 92, true, 460);
+    stepAutopilot(opaline, 145, true, 560);
+    stepAutopilot(monolith, 105, true, 780);
     handlers.finishExpedition('RETURNED TO HEARTH STATION', true);
   }
 }

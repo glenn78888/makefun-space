@@ -3,14 +3,14 @@ import { appendLogEntry } from './log.js';
 import { addNavLink, showDiscoveryBanner, spawnWorldCallout } from './scan.js';
 
 const SCAN_FINDINGS = {
-  glacier: 'Sub-glacial brine plumes & resonant ice cavities',
-  volcanic: 'Exposed tungsten fissures & magnetospheric arc',
-  ringed: 'Harmonic silicate ring bands & high-altitude xenon',
-  verdant: 'Bioluminescent copper-mist reef telemetry',
-  cryo: 'Pure deuterium tail pocket — refuel skim ready',
-  wreck: 'Intact flight telemetry & salvageable ship module',
-  ruin: 'Bronze astrolabe cipher — Hyper-Gate coordinates decoded',
-  vault: 'Elder Aphelion Archive unlocked — full star-atlas sync',
+  glacier: 'Brine plumes & cryo vents',
+  volcanic: 'Tungsten caldera fissures',
+  ringed: 'Silicate choir ring bands',
+  verdant: 'Lumen reef bio-signals',
+  cryo: 'Deuterium ice refuel tail',
+  wreck: 'Salvaged dish capacitor',
+  ruin: 'Sector II cipher decoded',
+  vault: 'Elder Star-Atlas unlocked',
 };
 
 export function processBodyScan(body, sector, state, audio) {
@@ -187,7 +187,7 @@ function unlockSectorGate(sector, universe, log, scanner, fromBodyId) {
       category: 'route',
       sectorCode: sector.code,
       title: 'Hyper-Gate Unlocked',
-      detail: `${gate.name} energized — press [M] for Star Chart transit`,
+      detail: `${gate.name} open — press [M] to jump`,
       valueTag: 'LANE',
     });
   }

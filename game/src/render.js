@@ -6,7 +6,7 @@ export function createCamera() {
   return {
     x: 0,
     y: 0,
-    zoom: 1,
+    zoom: 0.9,
   };
 }
 
@@ -700,30 +700,42 @@ function drawPlayerShip(ctx, ship, sprites, t) {
 }
 
 function drawOffscreenWaypoints(ctx, sector, ship, camera, width, height) {
-  const margin = 46;
+  const marginX = 76;
+  const marginTop = 188;
+  const marginBottom = 188;
+  const placedLabels = [];
+  const candidates = [];
+
   for (const body of sector.bodies) {
     if (body.kind !== 'beacon' && body.kind !== 'vault' && body.kind !== 'gate' && body.scanned) {
       continue;
     }
     const screen = worldToScreen(body.x, body.y, camera, width, height);
     if (
-      screen.x > margin &&
-      screen.x < width - margin &&
-      screen.y > margin &&
-      screen.y < height - margin
+      screen.x > 40 &&
+      screen.x < width - 40 &&
+      screen.y > 40 &&
+      screen.y < height - 40
     ) {
       continue;
     }
+    const dist = Math.hypot(body.x - ship.x, body.y - ship.y);
+    const priority = body.kind === 'vault' ? 0 : body.kind === 'beacon' ? 1 : body.kind === 'gate' ? 2 : 3;
+    candidates.push({ body, screen, dist, priority });
+  }
 
+  candidates.sort((a, b) => a.priority - b.priority || a.dist - b.dist);
+
+  for (const { body, screen, dist } of candidates) {
     const angle = Math.atan2(screen.y - height * 0.5, screen.x - width * 0.5);
-    const rx = width * 0.5 - margin;
-    const ry = height * 0.5 - margin;
+    const rx = width * 0.5 - marginX;
+    const ry = height * 0.5 - marginTop;
     const scale = Math.min(
       Math.abs(rx / (Math.cos(angle) || 0.0001)),
       Math.abs(ry / (Math.sin(angle) || 0.0001)),
     );
-    const px = width * 0.5 + Math.cos(angle) * scale;
-    const py = height * 0.5 + Math.sin(angle) * scale;
+    const px = Math.max(marginX, Math.min(width - marginX, width * 0.5 + Math.cos(angle) * scale));
+    const py = Math.max(marginTop, Math.min(height - marginBottom, height * 0.5 + Math.sin(angle) * scale));
 
     ctx.save();
     ctx.translate(px, py);
@@ -743,12 +755,26 @@ function drawOffscreenWaypoints(ctx, sector, ship, camera, width, height) {
     ctx.fill();
     ctx.restore();
 
-    const distAu = (Math.hypot(body.x - ship.x, body.y - ship.y) / 600).toFixed(1);
+    const distAu = (dist / 600).toFixed(1);
+    const shortName = body.name.replace('Gate -> ', 'Gate: ');
+    const label = `${shortName} ${distAu}AU`;
     ctx.save();
     ctx.font = 'bold 10px Menlo, Consolas, monospace';
-    ctx.fillStyle = PALETTE.ivory;
     ctx.textAlign = 'center';
-    ctx.fillText(`${body.name} ${distAu}AU`, Math.max(84, Math.min(width - 84, px)), Math.max(76, Math.min(height - 32, py + 16)));
+    const tw = ctx.measureText(label).width + 10;
+    const lx = Math.max(marginX, Math.min(width - marginX, px));
+    const ly = py + 17;
+
+    const overlaps = placedLabels.some(
+      (box) => Math.abs(lx - box.x) < (tw + box.w) * 0.5 + 8 && Math.abs(ly - box.y) < 18,
+    );
+    if (!overlaps) {
+      placedLabels.push({ x: lx, y: ly, w: tw });
+      ctx.fillStyle = 'rgba(8, 13, 26, 0.85)';
+      ctx.fillRect(lx - tw * 0.5, ly - 10, tw, 14);
+      ctx.fillStyle = PALETTE.ivory;
+      ctx.fillText(label, lx, ly);
+    }
     ctx.restore();
   }
 }

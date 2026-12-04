@@ -230,6 +230,9 @@ function resizeCanvas() {
   if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width;
     canvas.height = height;
+    if (shotParams.shot) {
+      renderFrame();
+    }
   }
 }
 
@@ -279,9 +282,14 @@ function renderFrame() {
 if (shotParams.shot) {
   runDeterministicShot(state, shotParams.shot, { finishExpedition });
   updateCamera(state.camera, state.ship, 1, true);
+  renderFrame();
   spriteBundle.ready.then(() => {
+    resizeCanvas();
     renderFrame();
-    window.__APHELION_READY__ = true;
+    requestAnimationFrame(() => {
+      renderFrame();
+      window.__APHELION_READY__ = true;
+    });
   });
 } else {
   let lastTime = performance.now();
