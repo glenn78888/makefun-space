@@ -1,0 +1,55 @@
+:root {
+  --void-bg: #080d1a;
+  --panel-bg: rgba(12, 19, 36, 0.88);
+  --panel-solid: #10192e;
+  --panel-edge: #2d4068;
+  --ochre: #e5a93c;
+  --ochre-bright: #ffd066;
+  --teal: #2ce6c8;
+  --vermilion: #e85d4a;
+  --ivory: #f2ede4;
+  --muted: #93a6c8;
+  --violet: #9e7bff;
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--void-bg);
+  color: var(--ivory);
+  font-family: "Menlo", "Consolas", "SFMono-Regular", ui-monospace, monospace;
+}
+
+#viewport {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--void-bg);
+}
+
+#space-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+.hud-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hud-interactive {
+  pointer-events: auto;
+}
